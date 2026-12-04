@@ -35,7 +35,9 @@ A local model (e.g. LM Studio) is a `codex`-type alias in `.orbit.yaml` with
 true and forces `AutoApprove` on for every agent (`internal/orbit/orbit.go`,
 `variants.go`), so an alias's `auto-approve: false` only takes effect with
 `--skip-permissions=false`. A sandboxed local alias needs both; otherwise Codex
-gets `--dangerously-bypass-approvals-and-sandbox` alongside `--sandbox`.
+gets `--dangerously-bypass-approvals-and-sandbox` alongside `--sandbox`. These
+permission defaults come from upstream (ArjenSchwarz/orbit) and this fork keeps
+them identical; document opt-outs instead of changing the defaults.
 
 `orbit local` used to be a separate mode (`Config.Local`) with its own task
 selection, prompt, iteration cap, progress checks, `.orbit/halt` marker and a
