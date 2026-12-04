@@ -1,5 +1,7 @@
 # Design: Local task execution
 
+> **Superseded** (2026-12-04): `orbit local` was removed; a local model is now an agent alias run with `orbit run --agent <alias>`. See Decision 17 in [decision_log.md](decision_log.md).
+
 `orbit local <tasks.md>` is a preset for `internal/orbit.Orbit`, using the existing
 Codex agent. It replaces the standalone Python loop in agentic-coding. The
 compatibility name `local-next-task` routes to the same command by executable

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"time"
@@ -25,10 +23,7 @@ type ExecuteConfig struct {
 	// Timeout applies a per-execution timeout via context.WithTimeout.
 	// If > 0, the command is killed when the timeout elapses.
 	// 0 means no timeout (inherit parent context deadline only).
-	Timeout      time.Duration
-	Stdout       io.Writer
-	Stderr       io.Writer
-	ProcessGroup bool
+	Timeout time.Duration
 }
 
 // ExecuteResult holds the raw output from running an agent CLI command.
@@ -59,10 +54,6 @@ func Execute(ctx context.Context, cfg ExecuteConfig) *ExecuteResult {
 	}
 
 	cmd := exec.CommandContext(ctx, cfg.CLIPath, cfg.Args...)
-	if cfg.ProcessGroup {
-		cleanup := configureProcessGroup(cmd)
-		defer cleanup()
-	}
 
 	if cfg.WorkDir != "" {
 		cmd.Dir = cfg.WorkDir
@@ -78,20 +69,11 @@ func Execute(ctx context.Context, cfg ExecuteConfig) *ExecuteResult {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if cfg.Stdout != nil {
-		cmd.Stdout = io.MultiWriter(&stdout, cfg.Stdout)
-	}
-	if cfg.Stderr != nil {
-		cmd.Stderr = io.MultiWriter(&stderr, cfg.Stderr)
-	}
 	cmd.Stdin = nil // Prevent agents from blocking on interactive input
 
 	startTime := time.Now()
 	err := cmd.Run()
 	duration := time.Since(startTime)
-	if cfg.ProcessGroup && ctx.Err() != nil {
-		err = fmt.Errorf("agent execution stopped after %s: %w (timeout: %s)", duration.Round(time.Millisecond), ctx.Err(), cfg.Timeout)
-	}
 
 	result := &ExecuteResult{
 		Stdout:   stdout.Bytes(),

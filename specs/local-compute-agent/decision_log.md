@@ -482,7 +482,7 @@ The in-run path already does the privacy-preserving thing, so no change is neede
 
 **ID**: 13
 **Date**: 2026-10-25
-**Status**: accepted
+**Status**: superseded by Decision 17
 
 ### Context
 
@@ -678,3 +678,54 @@ normal authenticated installation, while local shell tools remain available.
 Negative: local workers cannot use connected ChatGPT apps; other namespace
 sources still require investigation if introduced later. Existing Orbit parents
 retain their original arguments until restarted.
+
+---
+
+## Decision 17: Remove `orbit local`; a local model is an agent alias
+
+**ID**: 17
+**Date**: 2026-12-04
+**Status**: accepted
+
+### Context
+
+Orbit is meant to be agent and harness agnostic. `orbit local` was a separate
+mode inside the shared loop: its own task selection and prompt, no retries, an
+iteration ceiling, ledger progress checks, the `.orbit/halt` marker and a
+`STOP` title gate, all switched on by `Config.Local`. None of it applied to
+`orbit run`, so a local model and a hosted model were driven differently and a
+comparison between them measured the harness as well as the model. The `STOP`
+gate also made Orbit interpret a task-title convention that belongs to the
+consuming project.
+
+### Decision
+
+Remove `orbit local`, the `local-next-task` entry point and the `Config.Local`
+code paths. A local model is configured as an agent alias (Codex type with
+LM Studio `extra-args`) and run with `orbit run --agent <alias>`, alone or as a
+variant. Keep the changes that apply to every run: Codex `--json` turn-failure
+detection, and the log-summary fixes for restarted runs and failed sessions.
+
+### Rationale
+
+The Codex agent already passes `model` and `extra-args` through, so the preset
+added no capability an alias lacks. One loop for every agent keeps variant
+comparisons about the model.
+
+### Alternatives Considered
+
+- Keep `orbit local` and remove only the `STOP` gate: rejected because the
+  separate mode is the problem, not one check inside it.
+- Promote the local loop to every agent: rejected for now; progress detection,
+  an iteration ceiling and a halt signal for all agents are specified in
+  `specs/run-termination`, without title conventions.
+
+### Consequences
+
+Positive: one orchestration path; local and hosted models can run side by side
+as variants; Orbit no longer parses task titles.
+
+Negative: until `specs/run-termination` is implemented, `orbit run` has no
+no-progress guard or halt-marker check for any agent, local or hosted. An
+installed `local-next-task -> orbit` link keeps working only with the binary
+already installed; a rebuilt binary no longer recognises that name.
