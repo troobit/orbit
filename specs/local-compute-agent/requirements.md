@@ -1,5 +1,7 @@
 # Requirements: Local Compute Agent
 
+> **Superseded** (2026-12-04): `orbit local` was removed; a local model is now an agent alias run with `orbit run --agent <alias>`. See Decision 17 in [decision_log.md](decision_log.md).
+
 Orbit replaces the `local-next-task` prototype in `../agentic-coding` with a
 local entry point backed by the existing Codex agent and orchestration loop.
 

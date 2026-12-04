@@ -54,35 +54,45 @@ orbit --command "Run /next-task --phase" --post-prompt "Run all tests"
 orbit --no-post-prompt
 ```
 
-## Local task execution
+## Local models
 
-Run an explicit rune ledger through Codex and an LM Studio model:
+A local model is another agent alias. For example, to run Codex against a model
+loaded in LM Studio, add an alias to `.orbit.yaml`:
 
-```bash
-make install-local-next-task
-local-next-task /path/to/project/specs/feature/tasks.md --dry-run
-local-next-task /path/to/project/specs/feature/tasks.md
-# Equivalent entry point:
-orbit local /path/to/project/specs/feature/tasks.md
+```yaml
+agents:
+  lmstudio:
+    type: codex
+    timeout: 30m
+    model: 8-bit          # the identifier LM Studio shows for the loaded model
+    extra-args:
+      - --oss
+      - --local-provider
+      - lmstudio
+      - --json
+      - -c
+      - web_search="disabled"
+      - -c
+      - features.multi_agent=false
+      - -c
+      - model_context_window=32768   # match the context length loaded in LM Studio
 ```
 
-Orbit selects one task per fresh session and passes its details and references
-directly to the worker. Use `--phase` for a whole phase, `--model <identifier>`
-for another loaded model, `--timeout 1h` to allow slower sessions, or
-`--max-iterations 5` to bound a run. `--selection model` uses the installed
-next-task skill to retrieve the preflight selection.
+Then run it like any other agent, alone or as one variant among hosted models:
 
-The default model is `8-bit`, with 30 minutes per session and at most 20
-iterations. Start LM Studio's API server and load the model before running.
-No Orbit config file is required. Edits remain for review; sessions stop on
-halt markers, worker failures, task-graph changes or lack of completed work.
-Logs live in `.orbit/local/` beside the task file.
+```bash
+orbit run --agent lmstudio
+orbit run --variants 2 --variant-agents opus,lmstudio
+```
 
-The install target replaces the known agentic-coding prototype symlink with
-Orbit's implementation. Start with the
-[8-bit implementation quick guide](docs/runbooks/local-implementation-quickstart.md)
-for an arbitrary task file. The [local runner runbook](docs/runbooks/local-next-task.md)
-covers migration, diagnostics and recovery.
+Start LM Studio's API server and load the model first. With `--json`, Orbit
+treats a failed Codex turn as a failed session even when the CLI exits 0.
+
+Like any Codex alias, this runs with `--dangerously-bypass-approvals-and-sandbox`.
+To keep Codex's workspace sandbox instead, set `auto-approve: false`, add
+`--sandbox workspace-write` and `-c approval_policy="never"` to `extra-args`,
+and run with `--skip-permissions=false`. Without that flag `orbit run` turns
+auto-approve back on for every agent.
 
 ## Options
 

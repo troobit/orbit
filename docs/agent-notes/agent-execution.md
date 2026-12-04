@@ -22,10 +22,28 @@ Each agent still owns:
 | Agent | Post-processing |
 |-------|----------------|
 | Claude Code | Parse JSON output for session ID, cost, turns, errors; override duration from API response |
-| Codex | None (raw text output) |
+| Codex | None by default; when `--json` is in the args (e.g. via `extra-args`), `parseEvents` counts completed turns, marks `turn.failed`/top-level `error` events as `IsError` even on exit 0, and keeps the stream as `RawJSON`. Item-level tool errors are not failures |
 | Kiro | Query SQLite for session credits via `extractSessionCredits()` |
 | Copilot | `ParseUsage()` on combined stdout/stderr for premium requests, tokens, durations |
 | OpenCode | Validate JSON output, detect errors from empty/invalid JSON |
+
+## Local Models Are Agent Aliases
+
+A local model (e.g. LM Studio) is a `codex`-type alias in `.orbit.yaml` with
+`--oss --local-provider lmstudio` and sandbox/feature overrides in `extra-args`
+(see README "Local models"). Gotcha: `orbit run --skip-permissions` defaults to
+true and forces `AutoApprove` on for every agent (`internal/orbit/orbit.go`,
+`variants.go`), so an alias's `auto-approve: false` only takes effect with
+`--skip-permissions=false`. A sandboxed local alias needs both; otherwise Codex
+gets `--dangerously-bypass-approvals-and-sandbox` alongside `--sandbox`.
+
+`orbit local` used to be a separate mode (`Config.Local`) with its own task
+selection, prompt, iteration cap, progress checks, `.orbit/halt` marker and a
+`STOP` title gate. It was removed (specs/local-compute-agent Decision 17)
+because Orbit should drive every agent through one loop. Progress detection,
+iteration limits and a halt signal for all agents belong to
+`specs/run-termination`; don't reintroduce them as per-agent or per-preset
+branches in `runSingle`, and don't match task-title conventions such as `STOP`.
 
 ## Kiro WorkDir Resolution
 
