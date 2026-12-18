@@ -468,8 +468,8 @@ When re-running `orbit run --variants` with an existing variant run, you're prom
 
 This allows recovering from partial failures without losing completed work.
 
-When a run is interrupted (e.g., Ctrl+C), variant status is preserved as follows:
-- **Running variants**: Marked as "canceled" (they were mid-execution)
+The first interrupt (Ctrl+C or SIGTERM) of a variant run stops new phases; phases already running finish. A second interrupt kills the running agents and their process groups. Variant status is preserved as follows:
+- **Running variants**: Marked as "canceled" once their current phase finishes; "failed" with `signal: killed` if a second interrupt killed them
 - **Pending variants**: Remain "pending" (never started, can be picked up by "continue")
 - **Completed variants**: Unchanged
 

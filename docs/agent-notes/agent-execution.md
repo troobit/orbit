@@ -11,6 +11,15 @@ All 5 agents delegate CLI command execution to `agents.Execute()`. This function
 5. Time the execution (wall clock)
 6. Extract exit code from `*exec.ExitError` (or -1 for non-exit errors like command-not-found)
 
+## Process Groups and Interrupts
+
+On Unix, `Execute()` starts each agent in its own process group (`procgroup_unix.go`) and `cmd.Cancel` kills the whole group. Two consequences:
+
+- A terminal Ctrl+C is delivered to the foreground process group, which is now Orbit alone. Without this the agent CLI receives the SIGINT directly, whatever Orbit decides.
+- Cancelling the context (timeout or interrupt) also kills what the agent started, such as `make test` and `xcodebuild`. Killing only the CLI leaves those running against the worktree.
+
+Variant runs use two contexts (`runWithVariants` in `internal/orbit/variants.go`). `stopPhasesCtx` ends on the first interrupt and is what the between-variant and between-phase checks read (`o.stopPhases(ctx)`). The context passed to agents is detached from `shutdownCtx` and ends only on a second interrupt, which a separate `signal.Notify` channel catches because `signal.NotifyContext` swallows signals after its first. A variant waiting out a usage limit when the first interrupt arrives keeps waiting and then runs its phase; the second interrupt ends the wait. Single-run mode still cancels the agent on the first interrupt.
+
 ## Agent Responsibilities
 
 Each agent still owns:

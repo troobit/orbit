@@ -169,6 +169,7 @@ type Orbit struct {
 	spinner              *display.Spinner
 	shutdownCtx          context.Context
 	shutdownCancel       context.CancelFunc
+	stopPhasesCtx        context.Context // Variant runs: done after the first interrupt; nil otherwise
 	registry             *registry.Registry // Web interface run registry
 	runID                string             // UUID of the current run in registry
 	currentPhaseRunCount int                // Track retry count for current phase

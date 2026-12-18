@@ -54,6 +54,7 @@ func Execute(ctx context.Context, cfg ExecuteConfig) *ExecuteResult {
 	}
 
 	cmd := exec.CommandContext(ctx, cfg.CLIPath, cfg.Args...)
+	isolateProcessGroup(cmd)
 
 	if cfg.WorkDir != "" {
 		cmd.Dir = cfg.WorkDir

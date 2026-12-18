@@ -591,6 +591,8 @@ orbit run --variants 4 --variant-agents claude-code,codex
 
 #### Recovering from Interrupted Runs
 
+Press Ctrl+C once to stop a variant run after the phases now running: no variant starts another phase, and Orbit exits when the running ones finish. Press it again to kill the running agents and everything they started.
+
 If a variant run is interrupted (Ctrl+C, system crash, or agent failure), you can recover by running the same command again. Orbit detects the existing run and prompts you:
 
 ```

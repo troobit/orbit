@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/arjenschwarz/orbit/internal/agents"
@@ -220,15 +222,30 @@ func (o *Orbit) runWithVariants(ctx context.Context) error {
 		})
 	}
 
-	// Create context with cancellation for interrupt handling
-	ctx, cancel := context.WithCancel(ctx)
+	// The first interrupt cancels stopCtx: no variant starts another phase, and
+	// the phases already running finish. A second interrupt cancels ctx, which
+	// kills the running agents.
+	stopCtx, stop := context.WithCancel(context.Background())
+	defer stop()
+	o.stopPhasesCtx = stopCtx
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 
-	// Handle SIGINT gracefully
 	go func() {
 		select {
 		case <-o.shutdownCtx.Done():
-			log.Println("Interrupt received, stopping new phases (running phases will complete)")
+		case <-ctx.Done():
+			return
+		}
+		log.Println("Interrupt received, stopping new phases (running phases will complete; interrupt again to kill them)")
+		stop()
+
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		defer signal.Stop(sig)
+		select {
+		case <-sig:
+			log.Println("Second interrupt received, killing running agents")
 			cancel()
 		case <-ctx.Done():
 		}
@@ -307,6 +324,15 @@ func (o *Orbit) runWithVariants(ctx context.Context) error {
 	return nil
 }
 
+// stopPhases returns the channel that closes when no further phase should
+// start: on the first interrupt of a variant run, or when ctx itself ends.
+func (o *Orbit) stopPhases(ctx context.Context) <-chan struct{} {
+	if o.stopPhasesCtx != nil {
+		return o.stopPhasesCtx.Done()
+	}
+	return ctx.Done()
+}
+
 // promptContinueOrRestart asks the user whether to continue an existing run or start fresh.
 // Returns (continueExisting, shouldProceed). If shouldProceed is false, the run should be aborted.
 func (o *Orbit) promptContinueOrRestart() (bool, bool) {
@@ -340,7 +366,7 @@ func (o *Orbit) promptContinueOrRestart() (bool, bool) {
 func (o *Orbit) runVariantsSequential(ctx context.Context, variantList []*variants.Variant) {
 	for _, v := range variantList {
 		select {
-		case <-ctx.Done():
+		case <-o.stopPhases(ctx):
 			// Leave pending variants in their current state so they can be
 			// picked up on a subsequent "continue" run.
 			continue
@@ -377,7 +403,7 @@ func (o *Orbit) runVariantsParallel(ctx context.Context, variantList []*variants
 
 			// Check for cancellation before acquiring semaphore
 			select {
-			case <-ctx.Done():
+			case <-o.stopPhases(ctx):
 				// Leave pending variants in their current state so they can be
 				// picked up on a subsequent "continue" run.
 				return
@@ -390,7 +416,7 @@ func (o *Orbit) runVariantsParallel(ctx context.Context, variantList []*variants
 
 			// Check again after acquiring semaphore
 			select {
-			case <-ctx.Done():
+			case <-o.stopPhases(ctx):
 				// Leave pending variants in their current state so they can be
 				// picked up on a subsequent "continue" run.
 				return
@@ -616,12 +642,12 @@ func (o *Orbit) runVariant(ctx context.Context, v *variants.Variant) error {
 	for {
 		// Check for cancellation
 		select {
-		case <-ctx.Done():
+		case <-o.stopPhases(ctx):
 			if err := o.variantManager.UpdateStatus(v.ID, variants.StatusCanceled, nil); err != nil {
 				log.Printf("Warning: failed to update variant %d status: %v", v.ID, err)
 			}
 			o.updateVariantRegistryStatus(v.ID, registry.StatusFailed) // Canceled = failed in registry
-			return ctx.Err()
+			return context.Canceled
 		default:
 		}
 

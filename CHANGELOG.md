@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The first Ctrl+C (or SIGTERM) during a variant run no longer kills the running agents. It stops variants from starting another phase and lets the phases already running finish, as the log message says; a second interrupt kills them. Agents now run in their own process group, so a terminal Ctrl+C reaches Orbit only, and killing an agent (second interrupt or timeout) also kills the processes it started instead of orphaning them. Unix and macOS only; elsewhere agents stay in Orbit's group.
 - Apsis listing cache: a Claude transcript with no recorded timestamp takes its fallback time from the entry's current modification time instead of a cached value, a `Seek` failure while reading Claude metadata is no longer cached, and companion files are fingerprinted once per lookup.
 - The apsisweb end-to-end test no longer times out on shutdown when the HTTP client holds an unused keep-alive connection.
 - Restarting a run in an existing log directory clears the previous error and completion timestamp while preserving session history.

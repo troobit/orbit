@@ -1825,6 +1825,38 @@ func TestRunVariantsSequential_CancelPreservesPending(t *testing.T) {
 	}
 }
 
+// The first interrupt of a variant run cancels only stopPhasesCtx; the context
+// the agents run on stays live so running phases can finish.
+func TestRunVariants_FirstInterruptStartsNothingNew(t *testing.T) {
+	t.Parallel()
+
+	dbg, _ := debug.NewLogger(debug.LoggerConfig{})
+	defer dbg.Close()
+
+	stopCtx, stop := context.WithCancel(context.Background())
+	stop()
+
+	o := &Orbit{
+		config:        Config{MaxParallel: 2},
+		debug:         dbg,
+		stopPhasesCtx: stopCtx,
+	}
+
+	variantList := []*variants.Variant{
+		{ID: 1, Status: variants.StatusPending},
+		{ID: 2, Status: variants.StatusPending},
+	}
+
+	o.runVariantsSequential(context.Background(), variantList)
+	o.runVariantsParallel(context.Background(), variantList)
+
+	for _, v := range variantList {
+		if v.Status != variants.StatusPending {
+			t.Errorf("variant %d: status = %q, want %q", v.ID, v.Status, variants.StatusPending)
+		}
+	}
+}
+
 func TestRunVariantsParallel_CancelPreservesPending(t *testing.T) {
 	t.Parallel()
 
