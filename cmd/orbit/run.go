@@ -58,6 +58,7 @@ func runCommand(args []string) error {
 	// Variant flags for multi-spec comparison
 	fs.Int("variants", 0, "Number of implementation variants to run (0 = single-run mode)")
 	parallel := fs.Bool("parallel", false, "Run variants in parallel")
+	continueRun := fs.Bool("continue", false, "Continue an existing variant run without asking")
 	maxParallel := fs.Int("max-parallel", config.DefaultMaxParallel, "Maximum parallel variants")
 	fs.String("branch-prefix", "orbit-impl", "Branch naming prefix for variants")
 	fs.String("guidance-file", "", "YAML file with per-variant guidance")
@@ -308,6 +309,7 @@ func runCommand(args []string) error {
 		AgentConfigs:           cfg.GetAllAgentConfigs(),
 		VariantCount:           variantCountValue,
 		Parallel:               parallelValue,
+		ContinueRun:            *continueRun,
 		MaxParallel:            maxParallelValue,
 		BranchPrefix:           branchPrefixValue,
 		Guidance:               guidance,

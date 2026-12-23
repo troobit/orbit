@@ -176,9 +176,9 @@ func (o *Orbit) runVariantPrePrompt(
 
 // runWithVariants orchestrates multi-variant execution.
 func (o *Orbit) runWithVariants(ctx context.Context) error {
-	// Check for existing run and prompt user
-	continueExisting := false
-	if o.variantManager.HasExistingRun() {
+	// Check for an existing run, and ask unless told to continue it
+	continueExisting := o.config.ContinueRun
+	if !continueExisting && o.variantManager.HasExistingRun() {
 		cont, proceed := o.promptContinueOrRestart()
 		if !proceed {
 			return fmt.Errorf("variant run canceled by user")

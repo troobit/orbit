@@ -126,6 +126,7 @@ auto-approve back on for every agent.
 | `--variants` | `0` | Number of implementation variants to run (0 = single-run mode) |
 | `--variant-agents` | - | Comma-separated agent list for variants (cycles if fewer than variants) |
 | `--parallel` | `false` | Run variants in parallel |
+| `--continue` | `false` | Continue an existing variant run without asking; with none to continue, start one |
 | `--max-parallel` | `3` | Maximum concurrent variants |
 | `--branch-prefix` | `orbit-impl` | Branch naming prefix for variants |
 | `--guidance-file` | - | YAML file with per-variant guidance |
@@ -605,6 +606,8 @@ Existing variant run detected. What would you like to do?
 - **Continue [c]**: Resume from where it left off, keeping all variants exactly as they are. Completed variants are skipped during execution.
 - **New run [n]**: Restart only unfinished variants. Completed variants are preserved with their worktrees and branches intact, while pending, running, failed, or canceled variants are cleaned up and recreated.
 - **Cancel [q]**: Abort without making any changes.
+
+Pass `--continue` to choose **[c]** without the prompt, for example from a script: `orbit run --variants 3 --continue`.
 
 This allows you to recover from partial failures without losing completed work. For example, if variants 1 and 2 completed but variant 3 failed:
 

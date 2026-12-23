@@ -139,6 +139,7 @@ type Config struct {
 	// Variant configuration for multi-spec comparison
 	VariantCount   int      // Number of variants (0 = single-run mode)
 	Parallel       bool     // Run variants in parallel
+	ContinueRun    bool     // Continue an existing variant run without prompting
 	MaxParallel    int      // Maximum parallel variants
 	BranchPrefix   string   // Branch naming prefix
 	Guidance       []string // Per-variant guidance from file
