@@ -168,6 +168,8 @@ func TestClassifier_Classify_UsageLimit(t *testing.T) {
 		{"hit your session limit", "You've hit your session limit · resets 4pm (Australia/Melbourne)", ""},
 		{"hit your limit in stdout", "", "You've hit your limit · resets 5pm (America/New_York)"},
 		{"lowercase hit limit", "you've hit your limit resets 12am (UTC)", ""},
+		{"named after a period", "You've hit your 5-hour limit · resets 7:20am (Australia/Melbourne)", ""},
+		{"named after a model, with a date", "You've hit your Fable limit · resets Dec 25 at 8pm (Australia/Melbourne)", ""},
 	}
 
 	for _, tt := range tests {
@@ -266,6 +268,40 @@ func TestParseUsageLimitReset(t *testing.T) {
 				t.Errorf("parseUsageLimitReset(%q) = %v, want 0", tt.msg, got)
 			}
 		})
+	}
+}
+
+func TestUsageLimitResetFrom(t *testing.T) {
+	now := time.Date(2026, time.December, 24, 9, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		msg  string
+		want time.Duration
+	}{
+		{"time later today", "resets 11:30am (UTC)", 2*time.Hour + 31*time.Minute},
+		{"time that has passed is tomorrow's", "resets 8am (UTC)", 23*time.Hour + time.Minute},
+		{"date with at", "resets Dec 25 at 8pm (UTC)", 35*time.Hour + time.Minute},
+		{"date in another timezone", "resets Dec 25 at 8pm (Australia/Melbourne)", 24*time.Hour + time.Minute},
+		{"date with a comma and minutes", "resets December 26, 9:15am (UTC)", 48*time.Hour + 16*time.Minute},
+		{"date in the new year", "resets Jan 2 at 9am (UTC)", 9*24*time.Hour + time.Minute},
+		{"date that has just passed", "resets Dec 24 at 8am (UTC)", time.Minute},
+		{"no such month", "resets Foo 25 at 8pm (UTC)", 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := usageLimitResetFrom(tt.msg, now); got != tt.want {
+				t.Errorf("usageLimitResetFrom(%q) = %v, want %v", tt.msg, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestClassifier_Classify_LimitInUnrelatedWords(t *testing.T) {
+	err := NewClassifier().Classify(1, "you may have hit your head on the way to the speed limit; it resets 3am", "", nil)
+	if err.Class == agents.ErrorClassRateLimitWait {
+		t.Errorf("Class = %v, should not wait for words that name no usage limit", err.Class)
 	}
 }
 

@@ -16,6 +16,18 @@ func init() {
 // Classifier implements agents.ErrorClassifier for Claude Code.
 type Classifier struct{}
 
+// usageLimit matches a usage limit whatever it is named after: a period, a
+// session or a model. The name is kept short so that the words cannot be found
+// in two unrelated sentences.
+var usageLimit = regexp.MustCompile(`(?i)hit your (?:[\w.-]+ ){0,3}limit`)
+
+// usageReset matches "resets <time>" with an optional date before the time and
+// an optional "(<timezone>)" after it.
+// Time formats: "3am", "3:00am", "12:30pm", "3 am", "3:00 am"
+// Date formats: "Dec 25 at 8pm", "Dec 25, 8pm", "December 25 8pm"
+var usageReset = regexp.MustCompile(
+	`(?i)resets?\s+(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([^)]+)\))?`)
+
 // NewClassifier creates a new Claude Code error classifier.
 func NewClassifier() agents.ErrorClassifier {
 	return &Classifier{}
@@ -32,8 +44,9 @@ func (c *Classifier) Classify(exitCode int, stderr, stdout string, errMsgs []str
 	//   "You've hit your limit · resets 3am (Australia/Melbourne)"
 	//   "You've hit your session limit · resets 4pm (Australia/Melbourne)"
 	//   "You've hit your limit · resets 3am"
-	if strings.Contains(combinedLower, "hit your limit") ||
-		strings.Contains(combinedLower, "hit your session limit") {
+	//   "You've hit your 5-hour limit · resets 7:20am (Australia/Melbourne)"
+	//   "You've hit your Fable limit · resets Dec 25 at 8pm (Australia/Melbourne)"
+	if usageLimit.MatchString(combined) {
 		waitDuration := parseUsageLimitReset(combined)
 		if waitDuration > 0 {
 			return agents.NewRateLimitWaitError("claude-code", waitDuration)
@@ -72,22 +85,25 @@ func (c *Classifier) Classify(exitCode int, stderr, stdout string, errMsgs []str
 // Example messages:
 //   - "You've hit your limit · resets 3am (Australia/Melbourne)"
 //   - "You've hit your limit · resets 3am"
+//   - "You've hit your Fable limit · resets Dec 25 at 8pm (Australia/Melbourne)"
 //
 // When no timezone is specified, defaults to the system's local timezone.
 // Returns the duration to wait until the reset time, or 0 if parsing fails.
 func parseUsageLimitReset(msg string) time.Duration {
-	// Pattern to match: "resets <time>" with optional "(<timezone>)"
-	// Time formats: "3am", "3:00am", "12:30pm", "3 am", "3:00 am"
-	pattern := `resets?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*\(([^)]+)\))?`
-	re := regexp.MustCompile("(?i)" + pattern)
-	matches := re.FindStringSubmatch(msg)
+	return usageLimitResetFrom(msg, time.Now())
+}
+
+func usageLimitResetFrom(msg string, now time.Time) time.Duration {
+	matches := usageReset.FindStringSubmatch(msg)
 	if matches == nil {
 		return 0
 	}
 
-	hourStr := matches[1]
-	minuteStr := matches[2]
-	ampm := strings.ToLower(matches[3])
+	monthStr := matches[1]
+	dayStr := matches[2]
+	hourStr := matches[3]
+	minuteStr := matches[4]
+	ampm := strings.ToLower(matches[5])
 
 	hour, err := strconv.Atoi(hourStr)
 	if err != nil {
@@ -110,9 +126,9 @@ func parseUsageLimitReset(msg string) time.Duration {
 	}
 
 	// Load the timezone, defaulting to local time when not specified.
-	// matches[4] is "" when the optional timezone group didn't match.
+	// matches[6] is "" when the optional timezone group didn't match.
 	var loc *time.Location
-	tzName := matches[4]
+	tzName := matches[6]
 
 	if tzName != "" {
 		loc, err = time.LoadLocation(tzName)
@@ -129,12 +145,27 @@ func parseUsageLimitReset(msg string) time.Duration {
 		loc = time.Local
 	}
 
-	now := time.Now().In(loc)
-	resetTime := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, loc)
-
-	// If reset time is in the past, it's for tomorrow
-	if resetTime.Before(now) {
-		resetTime = resetTime.Add(24 * time.Hour)
+	now = now.In(loc)
+	var resetTime time.Time
+	if monthStr != "" {
+		date, err := time.Parse("Jan 2", monthStr+" "+dayStr)
+		if err != nil {
+			return 0
+		}
+		resetTime = time.Date(now.Year(), date.Month(), date.Day(), hour, minute, 0, 0, loc)
+		// The message names no year, so a date that is long gone is next year's.
+		// One that has only just passed is over, and nothing is left to wait for.
+		if now.Sub(resetTime) > 48*time.Hour {
+			resetTime = time.Date(now.Year()+1, date.Month(), date.Day(), hour, minute, 0, 0, loc)
+		} else if resetTime.Before(now) {
+			resetTime = now
+		}
+	} else {
+		resetTime = time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, loc)
+		// If reset time is in the past, it's for tomorrow
+		if resetTime.Before(now) {
+			resetTime = resetTime.Add(24 * time.Hour)
+		}
 	}
 
 	// Add a small buffer (1 minute) to ensure we're past the reset
