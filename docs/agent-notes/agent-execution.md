@@ -126,4 +126,4 @@ losing phase context and bypassing the documented post-completion lifecycle
 
 ## Claude Code Usage Limit Parsing (`internal/agents/claudecode/errors.go`)
 
-`parseUsageLimitReset()` extracts the reset time from messages like `"resets 3am (Australia/Melbourne)"` or `"resets 3am"` (no timezone). The timezone in parentheses is optional -- when absent, `time.Local` is used as the default. The regex uses 4 capture groups; `FindStringSubmatch` returns a 5-element slice on match (or nil), so `matches[4]` is `""` when the optional timezone group doesn't match.
+`Classify` waits for any "hit your ... limit" (a period, a session or a model may be named) that carries a reset time. `parseUsageLimitReset()` reads the time from messages like `"resets 3am (Australia/Melbourne)"`, `"resets 3am"` or `"resets Dec 25 at 8pm (Australia/Melbourne)"`. The date and the timezone in parentheses are optional; without a timezone `time.Local` is used. A date names no year, so one more than two days gone is taken as next year's, and one that has only just passed waits the one-minute buffer. `usageLimitResetFrom()` takes the current time, for tests.
