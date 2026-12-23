@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/arjenschwarz/orbit/internal/agents"
+	"github.com/arjenschwarz/orbit/internal/registry"
 	"github.com/arjenschwarz/orbit/internal/testutil"
 	"github.com/arjenschwarz/orbit/internal/variants"
 )
@@ -154,5 +155,51 @@ func TestRunWithVariants_ContinueRunStartsOneWhenThereIsNone(t *testing.T) {
 	}
 	if got := variantStatuses(o); !slices.Equal(got, []variants.VariantStatus{variants.StatusCompleted}) {
 		t.Errorf("statuses = %v, want one completed", got)
+	}
+}
+
+// listedAs returns what the run registry holds for one variant of a run.
+func listedAs(t *testing.T, o *Orbit, variantID int) *registry.RunEntry {
+	t.Helper()
+	entry, err := o.registry.Get(o.variantRegistryIDs[variantID])
+	if err != nil || entry == nil {
+		t.Fatalf("registry entry of variant %d = %v, %v", variantID, entry, err)
+	}
+	return entry
+}
+
+func TestRunWithVariants_RegistryRecordsPhases(t *testing.T) {
+	repo := createSpecRepo(t)
+
+	completed := func(number int) registry.Phase {
+		return registry.Phase{Number: number, Status: registry.PhaseStatusCompleted, RunCount: 1}
+	}
+
+	// The first version is finished and the second stops in its second phase.
+	stopped := newVariantOrbit(t, repo, 2, false, &taskAgent{tasks: []string{"1", "2", "1"}})
+	if err := stopped.Run(); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	if got, want := listedAs(t, stopped, 1).Phases, []registry.Phase{completed(1), completed(2)}; !slices.Equal(got, want) {
+		t.Errorf("phases of the finished version = %v, want %v", got, want)
+	}
+	second := listedAs(t, stopped, 2)
+	if second.Status != registry.StatusFailed {
+		t.Errorf("status of the stopped version = %q, want %q", second.Status, registry.StatusFailed)
+	}
+	if len(second.Phases) != 2 || second.Phases[0] != completed(1) || second.Phases[1].Status != registry.PhaseStatusFailed {
+		t.Errorf("phases of the stopped version = %v, want the first completed and the second failed", second.Phases)
+	}
+
+	continued := newVariantOrbit(t, repo, 2, true, &taskAgent{tasks: []string{"2"}})
+	if err := continued.Run(); err != nil {
+		t.Fatalf("continued run: %v", err)
+	}
+	skipped := listedAs(t, continued, 1)
+	if skipped.Status != registry.StatusCompleted || skipped.FinishedAt == nil {
+		t.Errorf("the skipped version is listed as %q, finished at %v; want it completed", skipped.Status, skipped.FinishedAt)
+	}
+	if got, want := listedAs(t, continued, 2).Phases, []registry.Phase{completed(2)}; !slices.Equal(got, want) {
+		t.Errorf("phases of the continued version = %v, want %v", got, want)
 	}
 }

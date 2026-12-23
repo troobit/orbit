@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `orbit serve` shows the phases of variant runs, and a variant that was already complete when a run was continued is listed as completed instead of running for good.
 - Claude Code usage limits named after a period or a model ("You've hit your 5-hour limit", "You've hit your Fable limit") are waited out like the others instead of failing the phase, and a reset given with a date ("resets Dec 25 at 8pm") is waited for until that date.
 - The first Ctrl+C (or SIGTERM) during a variant run no longer kills the running agents. It stops variants from starting another phase and lets the phases already running finish, as the log message says; a second interrupt kills them. Agents now run in their own process group, so a terminal Ctrl+C reaches Orbit only, and killing an agent (second interrupt or timeout) also kills the processes it started instead of orphaning them. Unix and macOS only; elsewhere agents stay in Orbit's group.
 - Apsis listing cache: a Claude transcript with no recorded timestamp takes its fallback time from the entry's current modification time instead of a cached value, a `Seek` failure while reading Claude metadata is no longer cached, and companion files are fingerprinted once per lookup.

@@ -85,6 +85,12 @@ func (o *Orbit) registerVariantRun(variantList []*variants.Variant) string {
 		entry.StartedAt = now
 		entry.PID = &pid
 		entry.RunNumber = 1
+		// A continued run skips the variants that are already complete, so
+		// nothing would ever move them on from running.
+		if v.Status == variants.StatusCompleted {
+			entry.Status = registry.StatusCompleted
+			entry.FinishedAt = &now
+		}
 
 		// Set variant-specific fields
 		entry.IsVariant = true
@@ -149,7 +155,17 @@ func (o *Orbit) updateVariantRegistryStatus(variantID int, status registry.RunSt
 // updatePhaseStatus updates the phase status in the registry.
 // Failures are logged but not fatal (req 3.7).
 func (o *Orbit) updatePhaseStatus(phaseNum int, status registry.PhaseStatus, runCount int) {
-	if o.registry == nil || o.runID == "" {
+	o.recordPhase(o.runID, phaseNum, status, runCount)
+}
+
+// updateVariantPhaseStatus is updatePhaseStatus for a variant, which has a
+// registry entry of its own.
+func (o *Orbit) updateVariantPhaseStatus(variantID, phaseNum int, status registry.PhaseStatus, runCount int) {
+	o.recordPhase(o.variantRegistryIDs[variantID], phaseNum, status, runCount)
+}
+
+func (o *Orbit) recordPhase(entryID string, phaseNum int, status registry.PhaseStatus, runCount int) {
+	if o.registry == nil || entryID == "" {
 		return
 	}
 
@@ -159,7 +175,7 @@ func (o *Orbit) updatePhaseStatus(phaseNum int, status registry.PhaseStatus, run
 		RunCount: runCount,
 	}
 
-	if err := o.registry.UpdatePhase(o.runID, phase); err != nil {
+	if err := o.registry.UpdatePhase(entryID, phase); err != nil {
 		log.Printf("Warning: failed to update phase status: %v", err)
 	}
 }

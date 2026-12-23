@@ -704,7 +704,7 @@ func (o *Orbit) runVariant(ctx context.Context, v *variants.Variant) error {
 		}
 
 		// Run the phase with retry
-		phaseResult, err := o.runVariantPhaseWithRetry(ctx, v, variantAgent, variantPrompt, continueSessionID, variantAgentConfig.Timeout)
+		phaseResult, err := o.runVariantPhaseWithRetry(ctx, v, phaseNum, variantAgent, variantPrompt, continueSessionID, variantAgentConfig.Timeout)
 		if err != nil {
 			// Save failed session for debugging
 			if variantLogManager != nil && phaseResult != nil {
@@ -863,11 +863,15 @@ func (o *Orbit) buildVariantPrompt(v *variants.Variant) string {
 
 // runVariantPhaseWithRetry executes a single phase with retry logic.
 // If continueSessionID is non-empty, the first attempt will resume that session (for pre-prompt continuation).
-func (o *Orbit) runVariantPhaseWithRetry(ctx context.Context, v *variants.Variant, agent agents.Agent, prompt string, continueSessionID string, timeout time.Duration) (*agents.RunResult, error) {
-	return agents.RunWithRetry(ctx, agents.RetryConfig{
+func (o *Orbit) runVariantPhaseWithRetry(ctx context.Context, v *variants.Variant, phaseNum int, agent agents.Agent, prompt string, continueSessionID string, timeout time.Duration) (*agents.RunResult, error) {
+	runCount := 0
+	result, err := agents.RunWithRetry(ctx, agents.RetryConfig{
 		MaxRetries: maxRetries,
 		Sleep:      o.sleepFunc(),
 		Execute: func(ctx context.Context, attempt int) (*agents.RunResult, error) {
+			runCount++
+			o.updateVariantPhaseStatus(v.ID, phaseNum, registry.PhaseStatusRunning, runCount)
+
 			// Determine session ID and whether to resume
 			var sessionID string
 			var isResume bool
@@ -915,6 +919,13 @@ func (o *Orbit) runVariantPhaseWithRetry(ctx context.Context, v *variants.Varian
 			}
 		},
 	})
+
+	status := registry.PhaseStatusCompleted
+	if err != nil {
+		status = registry.PhaseStatusFailed
+	}
+	o.updateVariantPhaseStatus(v.ID, phaseNum, status, runCount)
+	return result, err
 }
 
 // runVariantPostCompletion executes the post-completion command for a variant.
